@@ -37,7 +37,7 @@ rules_version='2'; service cloud.firestore{match /databases/{d}/documents{
  match /teams/{t}{allow read:if true; allow write:if request.auth!=null;}
 }} */
 const FIREBASE={apiKey:"AIzaSyDoIesWS_SfgzrbeIQxhq_7Jv20f4Pgfb0",authDomain:"ipl-fanverse.firebaseapp.com",projectId:"ipl-fanverse",appId:"1:83811653319:web:481564c3032963797c50e2"};
-const CRICKET_KEY=""; // free key from cricketdata.org
+const CRICKET_KEY="e56f159e-af8f-4269-9ae7-c83989c69228"; // free key from cricketdata.org
 const NEWS_RSS="https://news.google.com/rss/search?q=cricket+IPL&hl=en-IN&gl=IN&ceid=IN:en";
 
 const TEAMS=["CSK","DC","GT","KKR","LSG","MI","PBKS","RR","RCB","SRH"];
