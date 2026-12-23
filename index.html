@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Stand Wars: IPL fan arena</title>
+<title>IPL Fanverse</title>
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#07090f;--card:#111522;--ink:#f2f4fb;--line:#1f2638;--hi:#5b52e8;--mut:#7d869c;color-scheme:dark}
@@ -29,8 +29,17 @@ nav button.on{color:#5fb0ff}nav button.on span{background:#1b2d45;border-radius:
 .chips{border:0;margin-top:10px}.chips button{border-radius:14px}
 .rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory}.mini{flex:0 0 85%;scroll-snap-align:start;cursor:pointer}.mini small{color:#8b95a5}
 .tr{display:flex;align-items:center;gap:10px;margin:10px 0}.tr img{width:30px;height:30px;border-radius:50%;object-fit:cover}.tr span{margin-left:auto;color:#5fb0ff;font-size:20px;font-weight:700}
+:root{--bg:#0a0910;--card:#15131f;--line:#2a2638;--hi:#9b4dff}
+body{background:#0a0910}header,nav{background:#0d0c14}header{position:static}header small{color:var(--mut)}h1 em{color:#a866ff}
+#auth{width:100%}.me{display:flex;align-items:center;gap:12px}.me button{margin-left:auto}.me .av{background:#9b4dff;color:#fff}
+.pill,.badge{display:inline-block;border:1px solid #5b2d99;background:#241539;border-radius:99px;padding:2px 12px;font-size:14px}.badge{float:right;margin-left:8px}
+.box,button{background:#15131f;border-color:#2a2638}.go,.chips button.on{background:#9b4dff;border-color:#9b4dff}
+.hero{background:linear-gradient(135deg,#15131f 60%,#3b1480);border:1px solid #2a2638}.hero h2{font-style:italic;font-size:32px}.hero a span{background:none;color:#fff;border:1px solid #9b4dff}
+.mini{background:linear-gradient(135deg,#15131f 70%,#2c1459);border-left:4px solid #9b4dff}.tr span{color:#fff}.won{color:#ffc629;font-weight:700}
+.head{display:flex;justify-content:space-between;align-items:center}.head h2{border-left:4px solid #9b4dff;padding-left:10px}.head button{border:0;background:none;color:#a866ff}
+nav button.on{color:#a866ff;border-bottom:3px solid #9b4dff;border-radius:0}nav button.on span{background:none}
 </style></head><body>
-<header><h1>⚡ Stand Wars</h1><div id="auth"></div></header><nav id="nav"></nav><main id="main"></main><div id="captcha"></div>
+<header><h1>👑 IPL <em>FANVERSE</em></h1><small>Unofficial fan site</small><div id="auth"></div></header><nav id="nav"></nav><main id="main"></main><div id="captcha"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -58,7 +67,7 @@ const fail=e=>alert(e.message||e);
 
 /* Sign in */
 function authUI(){
- if(me){$("#auth").innerHTML=`<b>${esc(me.name)}</b> (${me.team}, ${me.points||0} pts) <button onclick="signOut()">Sign out</button>`;return}
+ if(me){$("#auth").innerHTML=`<div class="me"><div class="av">${esc(me.name.slice(0,2).toUpperCase())}</div><div><b>${esc(me.name)}</b><br><span class="pill">${esc(me.team)}, ${me.points||0} pts</span></div><button onclick="signOut()">Sign out</button></div>`;return}
  $("#auth").innerHTML=(LIVE?`<button onclick="social('Google')">Google</button> <button onclick="email()">Email</button>`:`<button class="go" onclick="demo()">Try demo profile</button>`);
 }
 const social=n=>auth.signInWithPopup(new firebase.auth[n+"AuthProvider"]()).catch(fail);
@@ -102,17 +111,17 @@ async function getNews(){
 }
 const link=u=>/^https:/.test(u)?esc(u):"#";
 function mini(m){
- const info=m.teamInfo||[],names=m.teams||[],low=names.map(n=>n.toLowerCase()),got=[[],[]],on=m.matchStarted&&!m.matchEnded;
+ const info=m.teamInfo||[],names=m.teams||[],low=names.map(n=>n.toLowerCase()),got=[[],[]],on=m.matchStarted&&!m.matchEnded,p=String(m.name).split(", ");
  for(const x of m.score||[]){let i=low.indexOf(String(x.inning).toLowerCase().replace(/ inning.*/,""));if(i<0)i=got[0].length<=got[1].length?0:1;got[i]?.push(x)}
  const row=i=>{const t=info.find(t=>String(t.name).toLowerCase()==low[i])||{};return `<div class="tr">${/^https:/.test(t.img)?`<img src="${esc(t.img)}" alt="">`:""}<b>${esc(t.shortname||names[i]||"TBC")}</b><span>${got[i].map(x=>`${esc(x.r)}-${esc(x.w)} <small>${esc(x.o)}</small>`).join(" & ")}</span></div>`};
- return `<div class="box mini" onclick="show('Scores')"><small>${esc(m.name)}</small>${row(0)}${row(1)}<small>${on?'<b class="live">● Live</b>':esc(m.status)}</small></div>`;
+ return `<div class="box mini" onclick="show('Scores')"><span class="badge">${on?'<b class="live">● Live</b>':m.matchEnded?"✓ Completed":"Upcoming"}</span><b>${esc(p.slice(0,2).join(", "))}</b><br><small>${esc(p.slice(2).join(", "))}</small>${row(0)}${row(1)}<div class="won">${m.matchEnded?"🏆 ":""}${esc(m.status)}</div></div>`;
 }
 function Home(){
- $("#main").innerHTML=`<div class="hero" id="hero"><h2>Play for your team</h2></div><div class="chips"><button onclick="show('Scores')"><span class="live">●</span> <span id="lv">Matches</span></button><button onclick="show('Battle')">🎮 Battle</button><button onclick="show('Posts')">👥 Social</button><button onclick="show('News')">📰 News</button></div><div class="rail" id="rail">Loading matches…</div><h2>Top headlines</h2><div id="heads">Loading…</div>`;
+ $("#main").innerHTML=`<div class="hero" id="hero"><h2>Play for your team</h2></div><div class="chips"><button onclick="show('Scores')"><span class="live">●</span> <span id="lv">Matches</span></button><button onclick="show('Battle')">🏆 Battle</button><button onclick="show('Posts')">👥 Social</button><button onclick="show('Leaderboard')">📊 Ranks</button></div><div class="rail" id="rail">Loading matches…</div><div class="head"><h2>Top headlines</h2><button onclick="show('News')">View all →</button></div><div id="heads">Loading…</div>`;
  const fill=(id,h)=>{if(tab=="Home"&&$(id))$(id).innerHTML=h};
  const run=()=>{
   getScores().then(c=>{const live=m=>m.matchStarted&&!m.matchEnded?1:0,n=c.d.filter(live).length;fill("#lv",`Live (${n})`);fill("#rail",[...c.d].sort((a,b)=>live(b)-live(a)).slice(0,8).map(mini).join("")||"No matches right now.")}).catch(()=>fill("#rail","Couldn’t load matches."));
-  getNews().then(l=>{if(!l.length)return fill("#heads","No headlines.");fill("#hero",`<a target="_blank" rel="noopener" href="${link(l[0].link)}"><h2>${esc(l[0].title)}</h2><span>Read ›</span></a>`);fill("#heads",l.slice(1,6).map(n=>`<div class="box"><a target="_blank" rel="noopener" href="${link(n.link)}">${esc(n.title)}</a></div>`).join(""))}).catch(()=>fill("#heads","Couldn’t load news."));
+  getNews().then(l=>{if(!l.length)return fill("#heads","No headlines.");fill("#hero",`<a target="_blank" rel="noopener" href="${link(l[0].link)}"><h2>${esc(l[0].title.split(" - ")[0])}</h2><p>${esc(l[0].title.split(" - ").slice(1).join(" - "))}</p><span>Read more →</span></a>`);fill("#heads",l.slice(1,6).map(n=>`<div class="box"><a target="_blank" rel="noopener" href="${link(n.link)}">${esc(n.title)}</a></div>`).join(""))}).catch(()=>fill("#heads","Couldn’t load news."));
  };
  run();timer=setInterval(run,3e5);
 }
