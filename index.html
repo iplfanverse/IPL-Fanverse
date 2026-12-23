@@ -45,6 +45,7 @@ main{padding:8px 12px}button,input,select,textarea{font-size:13px;padding:7px 12
 .chips{gap:6px}.chips button{flex:1 0 auto;padding:7px 8px;font-size:12px}
 .tr{margin:6px 0}.tr img{width:22px;height:22px}.tr span{font-size:15px}.runs{font-size:18px}.side img{width:36px;height:36px}
 nav button{font-size:11px}nav span{font-size:18px}textarea{min-height:80px}
+.hero{min-height:0;padding:14px}.hero h2{font-size:20px;margin:0}.hero p{margin:6px 0}.hero a span{padding:4px 14px}
 </style></head><body>
 <header><h1>👑 IPL <em>FANVERSE</em></h1><small>Unofficial fan site</small><div id="auth"></div></header><nav id="nav"></nav><main id="main"></main><div id="captcha"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -124,12 +125,13 @@ function mini(m){
  return `<div class="box mini" onclick="show('Scores')"><span class="badge">${on?'<b class="live">● Live</b>':m.matchEnded?"✓ Completed":"Upcoming"}</span><b>${esc(p.slice(0,2).join(", "))}</b><br><small>${esc(p.slice(2).join(", "))}</small>${row(0)}${row(1)}<div class="won">${m.matchEnded?"🏆 ":""}${esc(m.status)}</div></div>`;
 }
 function Home(){
- $("#main").innerHTML=`<div class="chips"><button onclick="show('Scores')"><span class="live">●</span> <span id="lv">Matches</span></button><button onclick="show('Battle')">🏆 Battle</button><button onclick="show('Posts')">👥 Social</button><button onclick="show('News')">📰 News</button></div><div class="rail" id="rail">Loading matches…</div>`;
+ $("#main").innerHTML=`<div class="hero" id="hero">Loading headline…</div><div class="chips"><button onclick="show('Scores')"><span class="live">●</span> <span id="lv">Matches</span></button><button onclick="show('Battle')">🏆 Battle</button><button onclick="show('Posts')">👥 Social</button><button onclick="show('News')">📰 News</button></div><div class="rail" id="rail">Loading matches…</div>`;
  const fill=(id,h)=>{if(tab=="Home"&&$(id))$(id).innerHTML=h};
  const run=()=>{
   getScores().then(c=>{const live=m=>m.matchStarted&&!m.matchEnded?1:0,n=c.d.filter(live).length;fill("#lv",`Live (${n})`);fill("#rail",[...c.d].sort((a,b)=>live(b)-live(a)).slice(0,8).map(mini).join("")||"No matches right now.")}).catch(()=>fill("#rail","Couldn’t load matches."));
   
  };
+ getNews().then(l=>{if(!l.length)return fill("#hero","No headline right now.");const p=l[0].title.split(" - ");fill("#hero",`<a target="_blank" rel="noopener" href="${link(l[0].link)}"><h2>${esc(p[0])}</h2><p>${esc(p.slice(1).join(" - "))}</p><span>Read more →</span></a>`)}).catch(()=>fill("#hero","Couldn’t load the headline."));
  run();timer=setInterval(run,3e5);
 }
 /* Quiz battles */
