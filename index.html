@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stand Wars: IPL fan arena</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@700&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07090f;--card:#111522;--ink:#f2f4fb;--line:#1f2638;--hi:#5b52e8;--mut:#7d869c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,sans-serif;padding-bottom:100px}
+header{position:sticky;top:0;z-index:5;background:#0b0f18;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px max(16px,calc(50% - 304px))}
+main{max-width:640px;margin:auto;padding:12px 16px}
+h1,h2{font-family:Rajdhani,sans-serif;margin:8px 0;line-height:1.2}h1{font-size:26px;text-transform:uppercase;letter-spacing:1px;margin:0}h2{font-size:28px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:flex;justify-content:center;background:#0b0f18;border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:128px;border:0;background:none;color:var(--mut);font-size:13px;padding:4px;margin:0}nav span{display:block;font-size:24px}nav button.on{color:#8b93ff}
+button,input,select,textarea{font:inherit;padding:10px 18px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);margin:4px 0;max-width:100%}
+button{cursor:pointer;font-weight:700}button:active{transform:scale(.96)}
+.go,.chips button.on{background:var(--hi);border-color:var(--hi);color:#fff}
+:focus-visible{outline:3px solid #8b93ff}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:10px 0;overflow-wrap:anywhere}
+.row{border-left:8px solid var(--c)}.bar{height:8px;border-radius:8px;background:var(--c);min-width:8px;margin-top:6px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;border-bottom:1px solid var(--line)}.chips button{flex:none}
+.compose{display:flex;gap:12px;padding:16px 0;border-bottom:1px solid var(--line)}.compose>div:last-child{flex:1;min-width:0}
+.av{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#f9cd15;color:#111}
+textarea{width:100%;min-height:110px;border-radius:16px;resize:vertical}
+.tag{font-size:14px;padding:6px 12px;border-radius:10px;color:#a9b0ff}p{color:var(--mut)}a{color:inherit;text-decoration:none;font-weight:700}
+</style></head><body>
+<header><h1>⚡ Stand Wars</h1><div id="auth"></div></header><nav id="nav"></nav><main id="main"></main><div id="captcha"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* SETUP: paste your keys here. Empty = demo mode (data stays on this device).
+Firestore rules to publish:
+rules_version='2'; service cloud.firestore{match /databases/{d}/documents{
+ match /users/{u}{allow read:if true; allow write:if request.auth.uid==u;}
+ match /posts/{p}{allow read:if true; allow create:if request.auth.uid==request.resource.data.uid;}
+ match /rooms/{r}{allow read,write:if request.auth!=null;}
+ match /teams/{t}{allow read:if true; allow write:if request.auth!=null;}
+}} */
+const FIREBASE={apiKey:"",authDomain:"",projectId:"",appId:""};
+const CRICKET_KEY=""; // free key from cricketdata.org
+const NEWS_RSS="https://news.google.com/rss/search?q=cricket+IPL&hl=en-IN&gl=IN&ceid=IN:en";
+
+const TEAMS=["CSK","DC","GT","KKR","LSG","MI","PBKS","RR","RCB","SRH"];
+const COLORS=["#f9cd05","#2561ae","#8a7a4a","#6a3fa0","#00a6d6","#0066cc","#e0313a","#ea1a85","#b3121b","#ff822a"];
+const LIVE=!!FIREBASE.apiKey;
+let db,auth,me=null,tab="Posts",stop=()=>{},timer;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const mem=(k,v)=>{try{if(v!==undefined)localStorage[k]=JSON.stringify(v);return JSON.parse(localStorage[k]||"null")}catch(e){return null}};
+const fail=e=>alert(e.message||e);
+
+/* Sign in */
+function authUI(){
+ if(me){$("#auth").innerHTML=`<b>${esc(me.name)}</b> (${me.team}, ${me.points||0} pts) <button onclick="signOut()">Sign out</button>`;return}
+ $("#auth").innerHTML=(LIVE?`<button onclick="social('Google')">Google</button> <button onclick="email()">Email</button>`:`<button class="go" onclick="demo()">Try demo profile</button>`);
+}
+const social=n=>auth.signInWithPopup(new firebase.auth[n+"AuthProvider"]()).catch(fail);
+async function phone(){try{
+ const n=prompt("Phone with country code, e.g. +91…");if(!n)return;
+ window.cap=window.cap||new firebase.auth.RecaptchaVerifier("captcha",{size:"invisible"});
+ const r=await auth.signInWithPhoneNumber(n,window.cap);await r.confirm(prompt("Enter the SMS code"));
+}catch(e){fail(e)}}
+async function email(){
+ const m=prompt("Email");if(!m)return;const p=prompt("Password (6+ characters)");if(!p)return;
+ try{await auth.signInWithEmailAndPassword(m,p)}catch(e){auth.createUserWithEmailAndPassword(m,p).catch(fail)}
+}
+function demo(){me=mem("me")||{uid:"demo",name:"Demo fan",points:0};me.team?done():pickTeam()}
+function signOut(){if(LIVE)auth.signOut();else{me=null;done()}}
+function pickTeam(){
+ $("#main").innerHTML=`<h2>Create your profile</h2><input id="nm" maxlength="20" value="${esc(me.name)}"> <select id="tm">${TEAMS.map(t=>`<option>${t}</option>`).join("")}</select> <button class="go" onclick="saveProfile()">Save (team is locked)</button>`;
+}
+async function saveProfile(){
+ me.name=$("#nm").value.trim()||"Fan";me.team=$("#tm").value;
+ try{if(LIVE)await db.doc("users/"+me.uid).set({name:me.name,team:me.team,points:0});else mem("me",me);done()}catch(e){fail(e)}
+}
+function done(){authUI();show(tab)}
+
+/* Navigation */
+function show(t){
+ tab=t;stop();stop=()=>{};clearInterval(timer);
+ $("#nav").innerHTML=Object.entries(TABS).map(([k,[i,l]])=>`<button class="${k==t?'on':''}" onclick="show('${k}')"><span>${i}</span>${l}</button>`).join("");
+ ({Battle,Leaderboard,Posts,Scores,News})[t]();
+}
+
+/* Quiz battles */
+const BANK={
+ Cricket:["Balls in a normal over?|6|4|5|8","Who won the first IPL (2008)?|RR|CSK|MI|DC","Players in one fielding side?|11|10|12|9","Length of a pitch in yards?|22|20|24|18","A batter out first ball has a…|Golden duck|Silver duck|Hat-trick|Maiden","Who won IPL 2024?|KKR|SRH|RCB|CSK"],
+ GK:["Capital of Australia?|Canberra|Sydney|Melbourne|Perth","Largest ocean?|Pacific|Atlantic|Indian|Arctic","National animal of India?|Tiger|Lion|Elephant|Peacock","Red Planet?|Mars|Venus|Jupiter|Mercury","Longest river in India?|Ganga|Yamuna|Narmada|Krishna","Year of India's independence?|1947|1950|1942|1952"],
+ Physics:["SI unit of force?|Newton|Joule|Watt|Pascal","Unit of resistance?|Ohm|Volt|Ampere|Tesla","Acceleration due to gravity (m/s²)?|9.8|8.9|10.8|6.7","Light year measures…|Distance|Time|Speed|Brightness","Sound cannot travel through…|Vacuum|Water|Steel|Air","Unit of power?|Watt|Joule|Newton|Coulomb"],
+ Chemistry:["Symbol for sodium?|Na|So|S|Sd","pH of pure water at 25 °C?|7|0|14|1","Gas plants absorb?|Carbon dioxide|Oxygen|Nitrogen|Helium","Atomic number of carbon?|6|12|8|14","Common salt is…|NaCl|KCl|CaCO3|NaOH","Lightest element?|Hydrogen|Helium|Oxygen|Lithium"],
+ Biology:["Powerhouse of the cell?|Mitochondria|Nucleus|Ribosome|Golgi body","Largest human organ?|Skin|Liver|Brain|Lung","Universal donor blood group?|O negative|AB positive|A positive|B negative","Pigment in leaves?|Chlorophyll|Haemoglobin|Melanin|Keratin","Insulin is made in the…|Pancreas|Liver|Kidney|Spleen","Bones in an adult human?|206|201|300|186"]};
+const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const r=n=>2+Math.floor(Math.random()*n);
+function questions(c){
+ if(c=="Math")return [...Array(5)].map(()=>{const a=r(18),b=r(12),d=r(40),v=a*b+d;return{q:`${a} × ${b} + ${d} = ?`,a:String(v),o:mix([v,v+a,v-b,v+10].map(String))}});
+ return mix(BANK[c]).slice(0,5).map(s=>{const[q,a,...w]=s.split("|");return{q,a,o:mix([a,...w])}});
+}
+function Battle(){
+ $("#main").innerHTML=`<h2>Start a battle</h2><select id="cat">${["Cricket","Math",...Object.keys(BANK).slice(1)].map(c=>`<option>${c}</option>`).join("")}</select> <select id="size"><option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option></select> <button class="go" onclick="createRoom()">Create room</button><h2>Join a rival</h2><input id="code" placeholder="Room code"> <button onclick="join($('#code').value.trim().toUpperCase())">Join</button>`;
+}
+async function createRoom(){
+ if(!me?.team)return alert("Sign in first");
+ const code=Math.random().toString(36).slice(2,7).toUpperCase(),room={size:+$("#size").value,qs:questions($("#cat").value),players:{[me.uid]:{name:me.name,team:me.team}}};
+ if(!LIVE)return play(code,room);
+ try{await db.doc("rooms/"+code).set(room);play(code,room)}catch(e){fail(e)}
+}
+async function join(code){
+ if(!me?.team)return alert("Sign in first");if(!LIVE)return alert("Joining rivals needs your Firebase keys");if(!code)return;
+ const ref=db.doc("rooms/"+code);
+ try{const room=await db.runTransaction(async t=>{
+  const d=(await t.get(ref)).data();if(!d)throw Error("No such room");
+  if(d.players[me.uid])throw Error("You already joined this room");
+  const p=Object.values(d.players);
+  if(p.length>=d.size)throw Error("Room is full");
+  if(p.some(x=>x.team==me.team))throw Error("Your team is already in this battle");
+  d.players[me.uid]={name:me.name,team:me.team};t.set(ref,d);return d});
+  play(code,room)}catch(e){fail(e)}
+}
+function play(code,room){
+ let i=0,score=0;const start=Date.now();
+ const ask=()=>{const q=room.qs[i];
+  $("#main").innerHTML=`<p>Room code <b>${code}</b>. Share it with rivals.</p><h2>${i+1}/5: ${esc(q.q)}</h2>`+q.o.map((o,n)=>`<button data-n="${n}" style="display:block;width:100%">${esc(o)}</button>`).join("");
+  document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{if(q.o[b.dataset.n]==q.a)score+=10;++i<5?ask():finish()});
+ };
+ const finish=async()=>{
+  const bonus=score?Math.max(0,60-Math.floor((Date.now()-start)/1000)):0,total=score+Math.floor(bonus/5);
+  me.points=(me.points||0)+total;authUI();
+  $("#main").innerHTML=`<h2>You scored ${total}</h2><div id="res"></div>`;
+  if(!LIVE){mem("me",me);return}
+  try{
+   const inc=firebase.firestore.FieldValue.increment(total),ref=db.doc("rooms/"+code);
+   await ref.update({[`players.${me.uid}.score`]:total});
+   await db.doc("users/"+me.uid).update({points:inc});
+   await db.doc("teams/"+me.team).set({points:inc},{merge:true});
+   stop=ref.onSnapshot(s=>{if($("#res"))$("#res").innerHTML=Object.values(s.data().players).sort((a,b)=>(b.score||0)-(a.score||0)).map(p=>`<div class="box">${esc(p.name)} (${p.team}): ${p.score??"playing…"}</div>`).join("")});
+  }catch(e){fail(e)}
+ };
+ ask();
+}
+
+/* Team leaderboard */
+async function Leaderboard(){
+ let pts={};
+ if(LIVE)(await db.collection("teams").get()).forEach(d=>pts[d.id]=d.data().points);else if(me?.team)pts[me.team]=me.points;
+ if(tab!="Leaderboard")return;
+ $("#main").innerHTML="<h2>Team table</h2>"+[...TEAMS].sort((a,b)=>(pts[b]||0)-(pts[a]||0)).map((t,i)=>`<div class="box row" style="--c:${COLORS[TEAMS.indexOf(t)]}">${i+1}. <b>${t}</b> <span style="float:right">${pts[t]||0} pts</span><div class="bar" style="width:${100*(pts[t]||0)/Math.max(1,...Object.values(pts))}%"></div></div>`).join("");
+}
+
+/* Posts */
+let flt="All",all=[];
+const TABS={Posts:["#","Feed"],Battle:["🎮","Arena"],Leaderboard:["🏆","Ranks"],Scores:["📡","Scores"],News:["📰","News"]};
+function draw(){
+ if(!$("#feed"))return;
+ $("#chips").innerHTML=["All",...TEAMS].map(t=>`<button class="${t==flt?'on':''}" onclick="flt='${t}';draw()">${t=="All"?"All Teams":t}</button>`).join("");
+ $("#feed").innerHTML=all.filter(p=>flt=="All"||p.team==flt).map(p=>`<div class="box"><b>${esc(p.name)}</b> · ${esc(p.team)}<br>${esc(p.text)}</div>`).join("")||"<p style='text-align:center;padding:40px 0'>No posts yet. Be the first to drop a hot take!</p>";
+}
+function addTag(t){const x=$("#txt");x.value=(x.value+" "+t).trim().slice(0,280);x.oninput()}
+function Posts(){
+ const name=me?.name||"Guest Fan";
+ $("#main").innerHTML=`<h2>🔥 Fan feed</h2><div class="chips" id="chips"></div><div class="compose"><div class="av">${esc(name.slice(0,2).toUpperCase())}</div><div><b>${esc(name)}</b> ${esc(me?.team||"")}<textarea id="txt" maxlength="280" placeholder="Drop your hot takes, match reactions or banter…"></textarea><button class="tag" onclick="addTag('#IPL')">#IPL</button> <button class="tag" onclick="addTag('#MatchDay')">#MatchDay</button> <button class="tag" onclick="addTag('#'+(me?.team||'MyTeam'))">+ My team</button><br><span id="count">0/280</span> <button class="go" onclick="post()">Post</button></div></div><div id="feed"></div>`;
+ $("#txt").oninput=()=>$("#count").textContent=$("#txt").value.length+"/280";
+ all=LIVE?[]:mem("posts")||[];draw();
+ if(LIVE)stop=db.collection("posts").orderBy("ts","desc").limit(50).onSnapshot(q=>{all=q.docs.map(d=>d.data());draw()});
+}
+async function post(){
+ const text=$("#txt").value.trim();if(!me?.team)return alert("Sign in first");if(!text)return;
+ const p={uid:me.uid,name:me.name,team:me.team,text,ts:Date.now()};
+ try{if(LIVE)await db.collection("posts").add(p);else mem("posts",[p,...(mem("posts")||[])]);
+ $("#txt").value="";if(!LIVE)Posts()}catch(e){fail(e)}
+}
+
+/* Auto-updating scores and news */
+function feed(title,load,every){
+ $("#main").innerHTML=`<h2>${title}</h2><div id="list">Loading…</div>`;
+ const run=()=>load().then(h=>{if(tab==title)$("#list").innerHTML=h}).catch(e=>{if(tab==title)$("#list").textContent="Couldn’t load: "+e.message});
+ run();timer=setInterval(run,every);
+}
+function Scores(){feed("Scores",async()=>{
+ if(!CRICKET_KEY)return "Add your CRICKET_KEY to show live matches.";
+ let c=mem("scores");
+ if(!c||Date.now()-c.t>3e5){const j=await(await fetch("https://api.cricapi.com/v1/currentMatches?offset=0&apikey="+CRICKET_KEY)).json();if(j.status!="success")throw Error(j.reason||"score service error");c={t:Date.now(),d:j.data};mem("scores",c)}
+ return c.d.map(m=>`<div class="box"><b>${esc(m.name)}</b><br>${(m.score||[]).map(s=>`${esc(s.inning)}: ${esc(s.r)}/${esc(s.w)} (${esc(s.o)})`).join("<br>")}<br>${esc(m.status)}</div>`).join("")||"No matches right now.";
+},3e5)}
+function News(){feed("News",async()=>{
+ const j=await(await fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(NEWS_RSS))).json();
+ if(j.status!="ok")throw Error("news service error");
+ return j.items.map(n=>`<div class="box"><a target="_blank" rel="noopener" href="${/^https:/.test(n.link)?esc(n.link):'#'}">${esc(n.title)}</a></div>`).join("");
+},6e5)}
+
+if(LIVE){
+ firebase.initializeApp(FIREBASE);auth=firebase.auth();db=firebase.firestore();
+ auth.onAuthStateChanged(async u=>{
+  if(!u){me=null;return done()}
+  const d=(await db.doc("users/"+u.uid).get()).data();
+  me={uid:u.uid,name:u.displayName||"Fan",...d};d?done():pickTeam();
+ });
+}
+done();
+</script></body></html>
