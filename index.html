@@ -22,6 +22,7 @@ button{cursor:pointer;font-weight:700}button:active{transform:scale(.96)}
 .av{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;background:#f9cd15;color:#111}
 textarea{width:100%;min-height:110px;border-radius:16px;resize:vertical}
 .tag{font-size:14px;padding:6px 12px;border-radius:10px;color:#a9b0ff}p{color:var(--mut)}a{color:inherit;text-decoration:none;font-weight:700}
+.match{text-align:center}.vs{display:flex;justify-content:space-between;gap:12px;margin:12px 0}.side{flex:1;min-width:0}.side img{display:block;width:52px;height:52px;object-fit:cover;border-radius:10px;margin:0 auto 6px}.runs{font-size:26px;font-weight:700}.live{color:#ff4d5e}
 </style></head><body>
 <header><h1>⚡ Stand Wars</h1><div id="auth"></div></header><nav id="nav"></nav><main id="main"></main><div id="captcha"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -179,7 +180,15 @@ function Scores(){feed("Scores",async()=>{
  if(!CRICKET_KEY)return "Add your CRICKET_KEY to show live matches.";
  let c=mem("scores");
  if(!c||Date.now()-c.t>3e5){const j=await(await fetch("https://api.cricapi.com/v1/currentMatches?offset=0&apikey="+CRICKET_KEY)).json();if(j.status!="success")throw Error(j.reason||"score service error");c={t:Date.now(),d:j.data};mem("scores",c)}
- return c.d.map(m=>`<div class="box"><b>${esc(m.name)}</b><br>${(m.score||[]).map(s=>`${esc(s.inning)}: ${esc(s.r)}/${esc(s.w)} (${esc(s.o)})`).join("<br>")}<br>${esc(m.status)}</div>`).join("")||"No matches right now.";
+ const live=m=>m.matchStarted&&!m.matchEnded,rank=m=>(live(m)?4:0)+(/\bIndia\b|Indian Premier/.test(m.name)?2:0);
+ const top=`<p>${c.d.some(live)?"":"No match is live in this list right now. Recent and upcoming matches are below. "}Updated ${new Date(c.t).toLocaleTimeString()}</p>`;
+ const card=m=>{
+  const info=m.teamInfo||[],names=m.teams||info.map(t=>t.name),low=names.map(n=>String(n).toLowerCase()),got=[[],[]];
+  for(const x of m.score||[]){const label=String(x.inning).toLowerCase().replace(/ inning.*/,"");let i=low.indexOf(label);if(i<0)i=got[0].length<=got[1].length?0:1;if(got[i])got[i].push(x)}
+  const side=i=>{const t=info.find(t=>String(t.name).toLowerCase()==low[i])||{};
+   return `<div class="side">${/^https:/.test(t.img)?`<img src="${esc(t.img)}" alt="">`:""}<b>${esc(t.shortname||names[i]||"TBC")}</b><div class="runs">${got[i]?.map(x=>`${esc(x.r)}/${esc(x.w)}`).join(" & ")||"–"}</div><small>${got[i]?.map(x=>`(${esc(x.o)})`).join(" ")||""}</small></div>`};
+  return `<div class="box match"><small>${live(m)?'<b class="live">● LIVE</b> ':""}${esc(m.name)}</small><div class="vs">${side(0)}${side(1)}</div><b>${esc(m.status)}</b></div>`};
+ return top+[...c.d].sort((x,y)=>rank(y)-rank(x)).map(card).join("")||"No matches right now.";
 },3e5)}
 function News(){feed("News",async()=>{
  const j=await(await fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(NEWS_RSS))).json();
